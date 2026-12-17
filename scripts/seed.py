@@ -1,12 +1,56 @@
 import logging
 import os
+from datetime import time
 
 from dotenv import load_dotenv
 from utils import db, security
+from sqlalchemy import text
+
+from web.services import company_service, price_service
 
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+
+SEED_EXCHANGES = [
+    {
+        "exchange": "AX",
+        "name": "Australian Securities Exchange",
+        "timezone": "Australia/Sydney",
+        "blackout_start": time(8, 30),
+        "blackout_end": time(18, 0),
+    },
+    {
+        "exchange": "L",
+        "name": "London Stock Exchange",
+        "timezone": "Europe/London",
+        "blackout_start": time(7, 0),
+        "blackout_end": time(17, 30),
+    },
+    {
+        "exchange": "ST",
+        "name": "Stockholm Stock Exchange",
+        "timezone": "Europe/Stockholm",
+        "blackout_start": time(8, 0),
+        "blackout_end": time(18, 30),
+    },
+]
+
+SEED_COMPANIES = [
+    # Australia
+    {"code": "BHP", "exchange": "AX"},
+    {"code": "CBA", "exchange": "AX"},
+    {"code": "WES", "exchange": "AX"},
+    {"code": "WAA", "exchange": "AX"},
+
+    # United Kingdom
+    {"code": "SHEL", "exchange": "L"},
+    {"code": "BARC", "exchange": "L"},
+
+    # Sweden
+    {"code": "VOLV-B", "exchange": "ST"},
+    {"code": "ERIC-B", "exchange": "ST"},
+]
 
 def seed_admin():
     email = os.getenv("SEED_ADMIN_EMAIL")
@@ -47,18 +91,74 @@ def seed_admin():
 
 
 def seed_exchanges():
-    pass
+    query = text("""
+        INSERT INTO exchange (
+            exchange,
+            name,
+            timezone,
+            blackout_start,
+            blackout_end
+        )
+        VALUES (
+            :exchange,
+            :name,
+            :timezone,
+            :blackout_start,
+            :blackout_end
+        )
+        ON CONFLICT (exchange) DO NOTHING
+    """)
+
+    with db.engine.begin() as connection:
+        connection.execute(query, SEED_EXCHANGES)
+
+    logger.info("Exchange seeding completed")
 
 
 def seed_companies():
-    SEED_COMPANIES = [
-        {"code": "BHP", "exchange": "AX"},
-        {"code": "CBA", "exchange": "AX"},
-        {"code": "WES", "exchange": "AX"},
-        {"code": "WAA", "exchange": "AX"},
-    ]
+    failed = []
 
+    for company in SEED_COMPANIES:
+        code = company["code"]
+        exchange = company["exchange"]
 
+        existing = company_service.company_repository.get_company(code)
+
+        if existing:
+            if existing["exchange"] != exchange:
+                logger.error("Exchange conflict for %s", code)
+                failed.append(code)
+                continue
+
+            if price_service.get_prices(code):
+                logger.info("Company %s already seeded", code)
+                continue
+
+        logger.info("Seeding company %s.%s", code, exchange)
+
+        try:
+            _, error = company_service.onboard_company(
+                code,
+                exchange,
+            )
+
+            if error:
+                logger.error("Failed to seed %s: %s", code, error)
+                failed.append(code)
+                continue
+
+            logger.info("Company %s successfully seeded", code)
+
+        except Exception:
+            logger.exception("Failed to seed company %s", code)
+            failed.append(code)
+
+    if failed:
+        raise RuntimeError(
+            f"Company seeding failed for: {', '.join(failed)}"
+        )
+
+    logger.info("Company seeding completed")
 def main():
     logger.info("Starting database seed")
 
