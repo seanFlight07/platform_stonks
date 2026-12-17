@@ -3,9 +3,9 @@ import os
 from datetime import time
 
 from dotenv import load_dotenv
-from utils import db, security
 from sqlalchemy import text
 
+from utils import db, security
 from web.services import company_service, price_service
 
 load_dotenv()
@@ -74,7 +74,7 @@ def seed_admin():
         return
 
     if not password:
-        raise ValueError("SEED_ADMIN_PASSWORD is required")
+        raise ValueError("SEED_ADMIN_PWD is required")
 
     password_hash = security.hash_password(password)
 
