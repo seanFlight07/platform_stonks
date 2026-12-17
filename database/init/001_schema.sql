@@ -29,22 +29,6 @@ CREATE TABLE exchange (
     blackout_end TIME NOT NULL
 );
 
-INSERT INTO exchange (
-    exchange,
-    name,
-    timezone,
-    blackout_start,
-    blackout_end
-)
-VALUES (
-    'AX',
-    'Australian Securities Exchange',
-    'Australia/Sydney',
-    '08:30',
-    '18:00'
-);
-
-
 CREATE TABLE users (
     id BIGSERIAL PRIMARY KEY,
     email VARCHAR(255) UNIQUE NOT NULL,

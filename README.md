@@ -203,6 +203,75 @@ npm run lint
 npm run build
 ```
 
+## Database Initialisation
+
+Platform Stonks includes an idempotent database seed script to simplify the initialisation of new environments.
+
+### Seed configuration
+
+The seed script populates the database with:
+
+- An initial administrator account.
+- Three supported stock exchanges, including timezone and blackout configurations.
+- Eight initial companies across the supported exchanges.
+- Up to two years of historical stock prices.
+
+| Exchange | Code | Companies |
+|---|---|---|
+| Australian Securities Exchange | AX | BHP, CBA, WES, WAA |
+| London Stock Exchange | L | SHEL, BARC |
+| Stockholm Stock Exchange | ST | VOLV-B, ERIC-B |
+
+### Environment variables
+
+Configure the following variables in your `.env` file before running the seed script:
+
+```env
+SEED_ADMIN_EMAIL=admin@example.com
+SEED_ADMIN_PWD=your-secure-password
+```
+
+Replace the example credentials with your own values. Do not commit credentials to version control.
+
+### Running the seed script
+
+Start the Docker environment:
+
+```bash
+docker compose up -d --build
+```
+
+Once PostgreSQL has completed initialisation, execute:
+
+```bash
+docker compose exec web python -m scripts.seed
+```
+
+### Idempotency and recovery
+
+The seed script can safely be executed multiple times.
+
+- Existing active administrator accounts are preserved.
+- Existing exchange configurations are not overwritten.
+- Companies with existing historical prices are skipped.
+- Companies without historical prices resume the onboarding process.
+- Individual company onboarding failures are logged, and remaining companies continue processing.
+- Unsuccessful company onboarding results in a non-zero exit status.
+
+The seed script reuses the existing company service, repository layer and Yahoo Finance client to avoid duplicating business logic.
+
+### Testing
+
+The seed script is covered by 16 automated unit tests, including administrator creation, exchange insertion, company onboarding, error handling and execution order.
+
+Run the seed-specific tests using:
+
+```bash
+python -m pytest test/test_seed.py -v
+```
+
+The tests mock database operations and external API calls, allowing them to run independently of live services with the required environment configuration.
+
 ## Current Limitations
 
 The current release focuses on establishing the core platform and data pipeline. Some functionality has intentionally been left for future releases, including:
